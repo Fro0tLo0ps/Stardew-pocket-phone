@@ -258,7 +258,7 @@ namespace PocketPhone
                 if (npc != null && npc.CanSocialize)
                     list.Add(npc);
             }
-            return list.OrderByDescending(n => Game1.player.getFriendshipPointsForNPC(n.Name)).ToList();
+            return list.OrderByDescending(n => Game1.player.friendshipData.TryGetValue(n.Name, out var f) ? f.Points : 0).ToList();
         }
 
         private (int Unwatered, int Unpetted, int ReadyMachines) ScanFarm()
