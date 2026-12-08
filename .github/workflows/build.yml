@@ -12,18 +12,30 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup .NET 6
+      - name: Setup .NET 8
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '6.0.x'
+          dotnet-version: '8.0.x'
 
-      - name: Build PocketPhone DLL
-        run: dotnet build PocketPhone.csproj -c Release -o out
+      - name: Locate & Build PocketPhone DLL
+        run: |
+          CSPROJ=$(find . -maxdepth 3 -iname "PocketPhone.csproj*" | head -n 1)
+          if [ -z "$CSPROJ" ]; then
+            echo "Error: PocketPhone.csproj not found in repository!"
+            exit 1
+          fi
+          if [[ "$CSPROJ" == *.txt ]]; then
+            CLEAN_CSPROJ="${CSPROJ%.txt}"
+            mv "$CSPROJ" "$CLEAN_CSPROJ"
+            CSPROJ="$CLEAN_CSPROJ"
+          fi
+          dotnet build "$CSPROJ" -c Release -o out
 
       - name: Package Mod ZIP
         run: |
           mkdir -p PocketPhone
-          cp manifest.json PocketPhone/
+          MANIFEST=$(find . -maxdepth 3 -iname "manifest.json*" | head -n 1)
+          cp "$MANIFEST" PocketPhone/manifest.json
           cp out/PocketPhone.dll PocketPhone/
           zip -r PocketPhone-Android-Mod.zip PocketPhone
 
