@@ -3,7 +3,7 @@
     <AssemblyName>PocketPhone</AssemblyName>
     <RootNamespace>PocketPhone</RootNamespace>
     <Version>1.0.0</Version>
-    <TargetFramework>net6.0</TargetFramework>
+    <TargetFramework>net8.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <EnableHarmony>true</EnableHarmony>
@@ -11,15 +11,15 @@
 
   <ItemGroup>
     <Reference Include="StardewValley">
-      <HintPath>refs/StardewValley.dll</HintPath>
+      <HintPath>Refs/StardewValley.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="StardewModdingAPI">
-      <HintPath>refs/StardewModdingAPI.dll</HintPath>
+      <HintPath>Refs/StardewModdingAPI.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="MonoGame.Framework">
-      <HintPath>refs/MonoGame.Framework.dll</HintPath>
+      <HintPath>Refs/MonoGame.Framework.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>
