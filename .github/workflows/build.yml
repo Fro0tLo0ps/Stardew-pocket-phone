@@ -1,0 +1,34 @@
+name: Build PocketPhone C# Mod
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 6
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '6.0.x'
+
+      - name: Build PocketPhone DLL
+        run: dotnet build PocketPhone.csproj -c Release -o out
+
+      - name: Package Mod ZIP
+        run: |
+          mkdir -p PocketPhone
+          cp manifest.json PocketPhone/
+          cp out/PocketPhone.dll PocketPhone/
+          zip -r PocketPhone-Android-Mod.zip PocketPhone
+
+      - name: Upload Mod Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocketPhone-Android-Mod
+          path: PocketPhone-Android-Mod.zip
