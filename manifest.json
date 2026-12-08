@@ -1,0 +1,9 @@
+{
+  "Name": "PocketPhone",
+  "Author": "Fro0tLo0ps",
+  "Version": "1.0.0",
+  "Description": "An interactive smartphone HUD with working Contacts, Farm Monitor, Remote Shop, and Wallet apps.",
+  "UniqueID": "Fro0tLo0ps.PocketPhone",
+  "EntryDll": "PocketPhone.dll",
+  "MinimumApiVersion": "4.0.0"
+}
