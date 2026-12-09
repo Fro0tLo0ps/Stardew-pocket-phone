@@ -13,25 +13,28 @@ namespace PocketPhone
         {
             Home,
             Contacts,
+            GiftGuide,
+            ShopHours,
+            Transit,
             Forecast,
             FarmStats
         }
 
         private PhoneApp CurrentApp = PhoneApp.Home;
         private readonly List<ContactEntry> Contacts = new();
-        private readonly List<Rectangle> CallButtonBounds = new();
+        private readonly List<Rectangle> RowActionBounds = new();
         private int ScrollOffset = 0;
-        private const int MaxVisibleContacts = 6;
+        private int SelectedGiftIndex = -1;
+        private const int MaxVisibleRows = 6;
 
         private Rectangle PhoneFrame;
         private Rectangle ScreenArea;
         private Rectangle HomeButton;
         private Rectangle ThemeButton;
-        private Rectangle ContactsAppBtn;
-        private Rectangle ForecastAppBtn;
-        private Rectangle FarmAppBtn;
         private Rectangle ScrollUpBtn;
         private Rectangle ScrollDownBtn;
+
+        private readonly Rectangle[] AppTileBounds = new Rectangle[6];
 
         private sealed class ContactEntry
         {
@@ -50,6 +53,27 @@ namespace PocketPhone
             (new Color(68, 32, 48), new Color(112, 44, 72), new Color(225, 85, 130), "Rose"),
             (new Color(26, 54, 42), new Color(38, 82, 62), new Color(72, 187, 120), "Forest"),
             (new Color(52, 38, 74), new Color(82, 58, 118), new Color(159, 122, 234), "Amethyst")
+        };
+
+        private static readonly (string Name, string Hours, int OpenTime, int CloseTime, string ClosedDay)[] Shops =
+        {
+            ("Pierre's General Store", "9:00 AM - 5:00 PM", 900, 1700, "Wed"),
+            ("Carpenter's Shop (Robin)", "9:00 AM - 5:00 PM", 900, 1700, "Tue"),
+            ("Marnie's Ranch", "9:00 AM - 4:00 PM", 900, 1600, "Mon/Tue"),
+            ("Blacksmith (Clint)", "9:00 AM - 4:00 PM", 900, 1600, "Fri"),
+            ("Harvey's Clinic", "9:00 AM - 3:00 PM", 900, 1500, "None"),
+            ("Fish Shop (Willy)", "9:00 AM - 5:00 PM", 900, 1700, "Sat"),
+            ("The Stardrop Saloon", "12:00 PM - 12:00 AM", 1200, 2400, "None"),
+            ("Wizard's Tower", "6:00 AM - 11:00 PM", 600, 2300, "None")
+        };
+
+        private static readonly (string Label, string MapName, int X, int Y)[] Destinations =
+        {
+            ("Farmhouse Porch", "Farm", 64, 15),
+            ("Pelican Town Square", "Town", 29, 67),
+            ("The Beach (Pier)", "Beach", 20, 4),
+            ("Mountain (Mines/Robin)", "Mountain", 31, 20),
+            ("Cindersap Forest", "Forest", 90, 16)
         };
 
         public PhoneMenu()
@@ -71,14 +95,27 @@ namespace PocketPhone
 
             PhoneFrame = new Rectangle(xPositionOnScreen, yPositionOnScreen, width, height);
             ScreenArea = new Rectangle(PhoneFrame.X + 24, PhoneFrame.Y + 48, PhoneFrame.Width - 48, PhoneFrame.Height - 120);
-            HomeButton = new Rectangle(PhoneFrame.X + (PhoneFrame.Width / 2) - 50, PhoneFrame.Bottom - 56, 100, 40);
+            HomeButton = new Rectangle(PhoneFrame.X + (PhoneFrame.Width / 2) - 55, PhoneFrame.Bottom - 56, 110, 40);
             ThemeButton = new Rectangle(ScreenArea.Right - 96, ScreenArea.Y + 4, 88, 30);
 
-            int btnWidth = ScreenArea.Width - 40;
-            int btnX = ScreenArea.X + 20;
-            ContactsAppBtn = new Rectangle(btnX, ScreenArea.Y + 60, btnWidth, 86);
-            ForecastAppBtn = new Rectangle(btnX, ScreenArea.Y + 166, btnWidth, 86);
-            FarmAppBtn = new Rectangle(btnX, ScreenArea.Y + 272, btnWidth, 86);
+            // 2 columns x 3 rows grid for 6 home screen apps
+            int gap = 14;
+            int tileW = (ScreenArea.Width - (gap * 3)) / 2;
+            int tileH = 152;
+            int startX = ScreenArea.X + gap;
+            int startY = ScreenArea.Y + 56;
+
+            for (int i = 0; i < 6; i++)
+            {
+                int col = i % 2;
+                int row = i / 2;
+                AppTileBounds[i] = new Rectangle(
+                    startX + col * (tileW + gap),
+                    startY + row * (tileH + gap),
+                    tileW,
+                    tileH
+                );
+            }
 
             ScrollUpBtn = new Rectangle(ScreenArea.Right - 56, ScreenArea.Y + 86, 44, 48);
             ScrollDownBtn = new Rectangle(ScreenArea.Right - 56, ScreenArea.Bottom - 62, 44, 48);
@@ -134,10 +171,15 @@ namespace PocketPhone
             if (HomeButton.Contains(x, y))
             {
                 Game1.playSound("smallSelect");
-                if (CurrentApp != PhoneApp.Home)
+                if (CurrentApp == PhoneApp.GiftGuide && SelectedGiftIndex >= 0)
+                {
+                    SelectedGiftIndex = -1;
+                }
+                else if (CurrentApp != PhoneApp.Home)
                 {
                     CurrentApp = PhoneApp.Home;
                     ScrollOffset = 0;
+                    SelectedGiftIndex = -1;
                 }
                 else
                 {
@@ -148,48 +190,80 @@ namespace PocketPhone
 
             if (CurrentApp == PhoneApp.Home)
             {
-                if (ContactsAppBtn.Contains(x, y))
+                for (int i = 0; i < AppTileBounds.Length; i++)
                 {
-                    Game1.playSound("bigSelect");
-                    CurrentApp = PhoneApp.Contacts;
-                    ScrollOffset = 0;
-                }
-                else if (ForecastAppBtn.Contains(x, y))
-                {
-                    Game1.playSound("bigSelect");
-                    CurrentApp = PhoneApp.Forecast;
-                }
-                else if (FarmAppBtn.Contains(x, y))
-                {
-                    Game1.playSound("bigSelect");
-                    CurrentApp = PhoneApp.FarmStats;
+                    if (AppTileBounds[i].Contains(x, y))
+                    {
+                        Game1.playSound("bigSelect");
+                        ScrollOffset = 0;
+                        SelectedGiftIndex = -1;
+                        CurrentApp = i switch
+                        {
+                            0 => PhoneApp.Contacts,
+                            1 => PhoneApp.GiftGuide,
+                            2 => PhoneApp.ShopHours,
+                            3 => PhoneApp.Transit,
+                            4 => PhoneApp.Forecast,
+                            _ => PhoneApp.FarmStats
+                        };
+                        return;
+                    }
                 }
             }
             else if (CurrentApp == PhoneApp.Contacts)
             {
-                if (ScrollUpBtn.Contains(x, y) && ScrollOffset > 0)
+                HandleScrollClicks(x, y, Contacts.Count);
+                for (int i = 0; i < RowActionBounds.Count; i++)
                 {
-                    Game1.playSound("shwip");
-                    ScrollOffset--;
-                    return;
-                }
-
-                if (ScrollDownBtn.Contains(x, y) && ScrollOffset + MaxVisibleContacts < Contacts.Count)
-                {
-                    Game1.playSound("shwip");
-                    ScrollOffset++;
-                    return;
-                }
-
-                for (int i = 0; i < CallButtonBounds.Count; i++)
-                {
-                    int contactIdx = ScrollOffset + i;
-                    if (contactIdx < Contacts.Count && CallButtonBounds[i].Contains(x, y))
+                    int idx = ScrollOffset + i;
+                    if (idx < Contacts.Count && RowActionBounds[i].Contains(x, y))
                     {
-                        StartPhoneCall(Contacts[contactIdx]);
+                        StartPhoneCall(Contacts[idx]);
                         return;
                     }
                 }
+            }
+            else if (CurrentApp == PhoneApp.GiftGuide && SelectedGiftIndex < 0)
+            {
+                HandleScrollClicks(x, y, Contacts.Count);
+                for (int i = 0; i < RowActionBounds.Count; i++)
+                {
+                    int idx = ScrollOffset + i;
+                    if (idx < Contacts.Count && RowActionBounds[i].Contains(x, y))
+                    {
+                        Game1.playSound("smallSelect");
+                        SelectedGiftIndex = idx;
+                        return;
+                    }
+                }
+            }
+            else if (CurrentApp == PhoneApp.Transit)
+            {
+                for (int i = 0; i < RowActionBounds.Count; i++)
+                {
+                    if (i < Destinations.Length && RowActionBounds[i].Contains(x, y))
+                    {
+                        var dest = Destinations[i];
+                        Game1.playSound("wand");
+                        exitThisMenuNoSound();
+                        Game1.warpFarmer(dest.MapName, dest.X, dest.Y, false);
+                        return;
+                    }
+                }
+            }
+        }
+
+        private void HandleScrollClicks(int x, int y, int totalCount)
+        {
+            if (ScrollUpBtn.Contains(x, y) && ScrollOffset > 0)
+            {
+                Game1.playSound("shwip");
+                ScrollOffset--;
+            }
+            else if (ScrollDownBtn.Contains(x, y) && ScrollOffset + MaxVisibleRows < totalCount)
+            {
+                Game1.playSound("shwip");
+                ScrollOffset++;
             }
         }
 
@@ -218,20 +292,16 @@ namespace PocketPhone
 
         private static string GetCallDialogue(NPC npc, ContactEntry contact, bool firstCallToday)
         {
-            // 1. Allow external Content Patcher mods (e.g. Yandere Valley) to override via "PhoneCall" key
             if (npc.Dialogue != null && npc.Dialogue.TryGetValue("PhoneCall", out string? customLine) && !string.IsNullOrWhiteSpace(customLine))
-            {
                 return customLine;
-            }
 
             bool isLateNight = Game1.timeOfDay >= 2200;
             bool isRaining = Game1.isRaining;
 
-            // 2. Spouse-specific phone call lines
             if (contact.IsMarried)
             {
                 if (isLateNight)
-                    return $"Hey sweetheart, it's getting late—are you heading back to the farmhouse soon? Our bed feels empty without you.$l";
+                    return "Hey sweetheart, it's getting late—are you heading back to the farmhouse soon? Our bed feels empty without you.$l";
 
                 return contact.InternalName switch
                 {
@@ -251,7 +321,6 @@ namespace PocketPhone
                 };
             }
 
-            // 3. Repeated same-day call
             if (!firstCallToday)
             {
                 return contact.InternalName switch
@@ -260,11 +329,10 @@ namespace PocketPhone
                     "Haley" => "Missed my voice already, @? Honestly, I don't blame you.$h",
                     "Shane" => "...You really like checking up on me, huh, @?$s",
                     "Harvey" => "Everything alright, @? No medical emergencies, I hope?$s",
-                    _ => $"Calling back so soon, @? I'm always happy to chat with you.$h"
+                    _ => "Calling back so soon, @? I'm always happy to chat with you.$h"
                 };
             }
 
-            // 4. Late-night call (10:00 PM or later)
             if (isLateNight)
             {
                 return contact.InternalName switch
@@ -274,11 +342,10 @@ namespace PocketPhone
                     "Harvey" => "@?! It's past ten o'clock—you should be getting into bed so you don't collapse from exhaustion!$s",
                     "Shane" => "...Couldn't sleep either, @? Yeah, me neither.$s",
                     "Penny" => "Oh! Keep your voice down so Pam doesn't wake up... I'm really glad you called, @.$l",
-                    _ => $"Calling this late at night, @? I was just about to turn in, though I'm glad you reached out.$s"
+                    _ => "Calling this late at night, @? I was just about to turn in, though I'm glad you reached out.$s"
                 };
             }
 
-            // 5. Character-unique everyday calls (scaled by heart level)
             bool highHearts = contact.Hearts >= 6;
 
             return contact.InternalName switch
@@ -346,15 +413,15 @@ namespace PocketPhone
                 "Sandy" => "Hiya, honey! It's sunny and warm out in the Calico Desert—come visit the Oasis soon!$h",
                 "Dwarf" => "Greetings, surface dweller! Your shiny talking box is almost as neat as a Dwarf Gadget!$h",
                 _ => highHearts
-                    ? $"Hey, @! I'm really glad you called—let's catch up in person soon.$l"
-                    : $"Hello, @! Nice hearing from you today. Hope things are going well on the farm.$h"
+                    ? "Hey, @! I'm really glad you called—let's catch up in person soon.$l"
+                    : "Hello, @! Nice hearing from you today. Hope things are going well on the farm.$h"
             };
         }
 
         public override void receiveScrollWheelAction(int direction)
         {
             base.receiveScrollWheelAction(direction);
-            if (CurrentApp != PhoneApp.Contacts)
+            if (CurrentApp != PhoneApp.Contacts && !(CurrentApp == PhoneApp.GiftGuide && SelectedGiftIndex < 0))
                 return;
 
             if (direction > 0 && ScrollOffset > 0)
@@ -362,7 +429,7 @@ namespace PocketPhone
                 ScrollOffset--;
                 Game1.playSound("shwip");
             }
-            else if (direction < 0 && ScrollOffset + MaxVisibleContacts < Contacts.Count)
+            else if (direction < 0 && ScrollOffset + MaxVisibleRows < Contacts.Count)
             {
                 ScrollOffset++;
                 Game1.playSound("shwip");
@@ -373,27 +440,21 @@ namespace PocketPhone
         {
             var theme = Themes[ModEntry.ThemeIndex % Themes.Length];
 
-            // Dim background
             b.Draw(Game1.fadeToBlackRect, Game1.graphics.GraphicsDevice.Viewport.Bounds, Color.Black * 0.6f);
-
-            // Phone body & screen
             b.Draw(Game1.staminaRect, PhoneFrame, theme.Frame);
             b.Draw(Game1.staminaRect, ScreenArea, new Color(240, 244, 249));
 
-            // Top status bar
             Rectangle statusBar = new Rectangle(ScreenArea.X, ScreenArea.Y, ScreenArea.Width, 38);
             b.Draw(Game1.staminaRect, statusBar, theme.Bar);
             string timeText = Game1.getTimeOfDayString(Game1.timeOfDay);
             Utility.drawTextWithShadow(b, $"PocketPhone  {timeText}", Game1.smallFont, new Vector2(statusBar.X + 12, statusBar.Y + 6), Color.White);
 
-            // Theme toggle chip in top-right of status bar
             b.Draw(Game1.staminaRect, ThemeButton, theme.Accent);
             Utility.drawTextWithShadow(b, theme.Name, Game1.smallFont, new Vector2(ThemeButton.X + 8, ThemeButton.Y + 2), Color.White);
 
-            // Home / Close button
             b.Draw(Game1.staminaRect, HomeButton, theme.Bar);
-            string homeLabel = CurrentApp == PhoneApp.Home ? "Close" : "Home";
-            Utility.drawTextWithShadow(b, homeLabel, Game1.smallFont, new Vector2(HomeButton.X + 22, HomeButton.Y + 8), Color.White);
+            string homeLabel = CurrentApp == PhoneApp.Home ? "Close" : (SelectedGiftIndex >= 0 ? "Back" : "Home");
+            Utility.drawTextWithShadow(b, homeLabel, Game1.smallFont, new Vector2(HomeButton.X + 26, HomeButton.Y + 8), Color.White);
 
             switch (CurrentApp)
             {
@@ -402,6 +463,15 @@ namespace PocketPhone
                     break;
                 case PhoneApp.Contacts:
                     DrawContactsApp(b, theme.Accent);
+                    break;
+                case PhoneApp.GiftGuide:
+                    DrawGiftGuideApp(b, theme.Accent);
+                    break;
+                case PhoneApp.ShopHours:
+                    DrawShopHoursApp(b);
+                    break;
+                case PhoneApp.Transit:
+                    DrawTransitApp(b, theme.Accent);
                     break;
                 case PhoneApp.Forecast:
                     DrawForecastApp(b);
@@ -417,27 +487,30 @@ namespace PocketPhone
 
         private void DrawHomeScreen(SpriteBatch b, Color accent)
         {
-            DrawAppTile(b, ContactsAppBtn, new Color(220, 78, 108), "Contacts & Call", $"Call villagers ({Contacts.Count} contacts)");
-            DrawAppTile(b, ForecastAppBtn, accent, "Daily Luck & Weather", "Check spirits & tomorrow's forecast");
-            DrawAppTile(b, FarmAppBtn, new Color(64, 175, 112), "Farm Overview", $"{Game1.player.Money:N0}g available");
+            DrawGridTile(b, AppTileBounds[0], new Color(220, 78, 108), "Contacts", $"{Contacts.Count} Villagers");
+            DrawGridTile(b, AppTileBounds[1], new Color(230, 126, 34), "Gift Guide", "Loved Items");
+            DrawGridTile(b, AppTileBounds[2], new Color(52, 152, 219), "Shop Hours", "Open / Closed");
+            DrawGridTile(b, AppTileBounds[3], new Color(142, 68, 173), "Transit", "Quick Ride");
+            DrawGridTile(b, AppTileBounds[4], accent, "Weather", "Luck & Forecast");
+            DrawGridTile(b, AppTileBounds[5], new Color(46, 160, 98), "Farm Info", $"{Game1.player.Money:N0}g");
         }
 
-        private static void DrawAppTile(SpriteBatch b, Rectangle rect, Color bg, string title, string subtitle)
+        private static void DrawGridTile(SpriteBatch b, Rectangle rect, Color bg, string title, string subtitle)
         {
             b.Draw(Game1.staminaRect, rect, bg);
-            Utility.drawTextWithShadow(b, title, Game1.smallFont, new Vector2(rect.X + 16, rect.Y + 14), Color.White);
-            Utility.drawTextWithShadow(b, subtitle, Game1.smallFont, new Vector2(rect.X + 16, rect.Y + 46), Color.White * 0.92f);
+            Utility.drawTextWithShadow(b, title, Game1.smallFont, new Vector2(rect.X + 14, rect.Y + 34), Color.White);
+            Utility.drawTextWithShadow(b, subtitle, Game1.smallFont, new Vector2(rect.X + 14, rect.Y + 74), Color.White * 0.92f);
         }
 
         private void DrawContactsApp(SpriteBatch b, Color accent)
         {
-            CallButtonBounds.Clear();
+            RowActionBounds.Clear();
             Utility.drawTextWithShadow(b, "Tap 'Call' to chat (+20 pts/day)", Game1.smallFont, new Vector2(ScreenArea.X + 14, ScreenArea.Y + 46), Color.Black);
 
             int startY = ScreenArea.Y + 86;
             int rowHeight = 76;
 
-            for (int i = 0; i < MaxVisibleContacts; i++)
+            for (int i = 0; i < MaxVisibleRows; i++)
             {
                 int idx = ScrollOffset + i;
                 if (idx >= Contacts.Count)
@@ -453,16 +526,153 @@ namespace PocketPhone
 
                 bool alreadyCalled = ModEntry.CalledToday.Contains(c.InternalName);
                 Rectangle callBtn = new Rectangle(row.Right - 78, row.Y + 14, 70, 40);
-                CallButtonBounds.Add(callBtn);
+                RowActionBounds.Add(callBtn);
 
                 b.Draw(Game1.staminaRect, callBtn, alreadyCalled ? Color.SlateGray : new Color(56, 161, 105));
                 Utility.drawTextWithShadow(b, "Call", Game1.smallFont, new Vector2(callBtn.X + 16, callBtn.Y + 8), Color.White);
             }
 
+            DrawScrollButtons(b, accent, Contacts.Count);
+        }
+
+        private void DrawGiftGuideApp(SpriteBatch b, Color accent)
+        {
+            RowActionBounds.Clear();
+
+            if (SelectedGiftIndex >= 0 && SelectedGiftIndex < Contacts.Count)
+            {
+                var c = Contacts[SelectedGiftIndex];
+                int x = ScreenArea.X + 16;
+                int y = ScreenArea.Y + 52;
+
+                Utility.drawTextWithShadow(b, $"{c.DisplayName}'s Loved Gifts", Game1.smallFont, new Vector2(x, y), Color.Black);
+                y += 40;
+                Utility.drawTextWithShadow(b, $"Birthday: {c.Birthday}", Game1.smallFont, new Vector2(x, y), Color.DarkSlateGray);
+                y += 44;
+
+                List<string> lovedNames = GetLovedItemNames(c.InternalName);
+                if (lovedNames.Count == 0)
+                {
+                    Utility.drawTextWithShadow(b, "Universal Loves:\nPrismatic Shard, Rabbit's Foot,\nGolden Pumpkin, Magic Rock Candy,\nPearl, Stardrop Tea", Game1.smallFont, new Vector2(x, y), Color.DarkGreen);
+                }
+                else
+                {
+                    foreach (string itemName in lovedNames)
+                    {
+                        if (y > ScreenArea.Bottom - 40)
+                            break;
+                        Utility.drawTextWithShadow(b, $"- {itemName}", Game1.smallFont, new Vector2(x + 6, y), Color.DarkGreen);
+                        y += 34;
+                    }
+                }
+                return;
+            }
+
+            Utility.drawTextWithShadow(b, "Select a villager to view Loves:", Game1.smallFont, new Vector2(ScreenArea.X + 14, ScreenArea.Y + 46), Color.Black);
+            int startY = ScreenArea.Y + 86;
+            int rowHeight = 76;
+
+            for (int i = 0; i < MaxVisibleRows; i++)
+            {
+                int idx = ScrollOffset + i;
+                if (idx >= Contacts.Count)
+                    break;
+
+                var c = Contacts[idx];
+                Rectangle row = new Rectangle(ScreenArea.X + 12, startY + (i * rowHeight), ScreenArea.Width - 76, rowHeight - 8);
+                b.Draw(Game1.staminaRect, row, Color.White);
+                RowActionBounds.Add(row);
+
+                Utility.drawTextWithShadow(b, c.DisplayName, Game1.smallFont, new Vector2(row.X + 12, row.Y + 8), Color.Black);
+                Utility.drawTextWithShadow(b, $"Tap for Loved Gifts | Bday: {c.Birthday}", Game1.smallFont, new Vector2(row.X + 12, row.Y + 36), Color.DarkSlateGray);
+            }
+
+            DrawScrollButtons(b, accent, Contacts.Count);
+        }
+
+        private static List<string> GetLovedItemNames(string npcName)
+        {
+            List<string> results = new();
+            if (Game1.NPCGiftTastes == null || !Game1.NPCGiftTastes.TryGetValue(npcName, out string? rawData) || string.IsNullOrWhiteSpace(rawData))
+                return results;
+
+            string[] sections = rawData.Split('/');
+            if (sections.Length < 2)
+                return results;
+
+            string[] loveIds = sections[1].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            foreach (string id in loveIds)
+            {
+                if (id.StartsWith("-"))
+                    continue;
+
+                string qualifiedId = id.StartsWith("(") ? id : $"(O){id}";
+                var data = ItemRegistry.GetData(qualifiedId);
+                if (data != null && !string.IsNullOrWhiteSpace(data.DisplayName))
+                {
+                    results.Add(data.DisplayName);
+                    if (results.Count >= 9)
+                        break;
+                }
+            }
+            return results;
+        }
+
+        private void DrawShopHoursApp(SpriteBatch b)
+        {
+            int x = ScreenArea.X + 14;
+            int y = ScreenArea.Y + 48;
+            string todayShort = Game1.shortDayNameFromDayOfSeason(Game1.dayOfMonth);
+
+            Utility.drawTextWithShadow(b, $"Pelican Town Shops ({todayShort})", Game1.smallFont, new Vector2(x, y), Color.Black);
+            y += 40;
+
+            foreach (var shop in Shops)
+            {
+                Rectangle row = new Rectangle(x, y, ScreenArea.Width - 28, 56);
+                b.Draw(Game1.staminaRect, row, Color.White);
+
+                bool isClosedDay = shop.ClosedDay.Contains(todayShort, StringComparison.OrdinalIgnoreCase);
+                bool isOpenNow = !isClosedDay && Game1.timeOfDay >= shop.OpenTime && Game1.timeOfDay < shop.CloseTime;
+
+                Utility.drawTextWithShadow(b, shop.Name, Game1.smallFont, new Vector2(row.X + 8, row.Y + 4), Color.Black);
+                Utility.drawTextWithShadow(b, $"{shop.Hours} (Off: {shop.ClosedDay})", Game1.smallFont, new Vector2(row.X + 8, row.Y + 28), Color.DarkSlateGray);
+
+                string badge = isOpenNow ? "OPEN" : "CLOSED";
+                Color badgeColor = isOpenNow ? new Color(46, 160, 98) : new Color(200, 65, 65);
+                Utility.drawTextWithShadow(b, badge, Game1.smallFont, new Vector2(row.Right - 82, row.Y + 14), badgeColor);
+
+                y += 62;
+            }
+        }
+
+        private void DrawTransitApp(SpriteBatch b, Color accent)
+        {
+            RowActionBounds.Clear();
+            int x = ScreenArea.X + 16;
+            int y = ScreenArea.Y + 50;
+
+            Utility.drawTextWithShadow(b, "Valley Transit - Tap to Travel", Game1.smallFont, new Vector2(x, y), Color.Black);
+            y += 48;
+
+            foreach (var dest in Destinations)
+            {
+                Rectangle btn = new Rectangle(x, y, ScreenArea.Width - 32, 74);
+                b.Draw(Game1.staminaRect, btn, accent);
+                RowActionBounds.Add(btn);
+
+                Utility.drawTextWithShadow(b, dest.Label, Game1.smallFont, new Vector2(btn.X + 16, btn.Y + 12), Color.White);
+                Utility.drawTextWithShadow(b, "Tap for instant drop-off", Game1.smallFont, new Vector2(btn.X + 16, btn.Y + 42), Color.White * 0.9f);
+                y += 88;
+            }
+        }
+
+        private void DrawScrollButtons(SpriteBatch b, Color accent, int totalCount)
+        {
             b.Draw(Game1.staminaRect, ScrollUpBtn, ScrollOffset > 0 ? accent : Color.LightGray);
             Utility.drawTextWithShadow(b, "^", Game1.smallFont, new Vector2(ScrollUpBtn.X + 16, ScrollUpBtn.Y + 10), Color.White);
 
-            bool canScrollDown = ScrollOffset + MaxVisibleContacts < Contacts.Count;
+            bool canScrollDown = ScrollOffset + MaxVisibleRows < totalCount;
             b.Draw(Game1.staminaRect, ScrollDownBtn, canScrollDown ? accent : Color.LightGray);
             Utility.drawTextWithShadow(b, "v", Game1.smallFont, new Vector2(ScrollDownBtn.X + 16, ScrollDownBtn.Y + 10), Color.White);
         }
