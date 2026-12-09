@@ -1,61 +1,72 @@
-using System;
-using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using StardewModdingAPI;
 using StardewModdingAPI.Events;
 using StardewValley;
+using StardewValley.GameData.Objects;
 
 namespace PocketPhone
 {
     public class ModEntry : Mod
     {
-        private Rectangle PhoneIconBounds = new Rectangle(24, 180, 56, 84);
-        public static HashSet<string> CalledToday = new();
-        public static int ThemeIndex = 0; // 0 = Dark, 1 = Pink, 2 = Blue
+        public const string PhoneItemId = "Fro0tLo0ps.PocketPhone_Phone";
+        public const string PhoneTextureAsset = "Mods/Fro0tLo0ps.PocketPhone/PhoneIcon";
 
         public override void Entry(IModHelper helper)
         {
-            helper.Events.Display.RenderedHud += OnRenderedHud;
+            helper.Events.Content.AssetRequested += OnAssetRequested;
+            helper.Events.GameLoop.SaveLoaded += OnSaveLoaded;
             helper.Events.Input.ButtonPressed += OnButtonPressed;
-            helper.Events.GameLoop.DayStarted += OnDayStarted;
         }
 
-        private void OnDayStarted(object? sender, DayStartedEventArgs e)
+        private void OnAssetRequested(object? sender, AssetRequestedEventArgs e)
         {
-            CalledToday.Clear();
+            // Load the 16x16 phone sprite from assets/phone.png
+            if (e.NameWithoutLocale.IsEquivalentTo(PhoneTextureAsset))
+            {
+                e.LoadFromModFile<Texture2D>("assets/phone.png", AssetLoadPriority.Medium);
+            }
+
+            // Register the PocketPhone as a custom object in Stardew 1.6
+            if (e.NameWithoutLocale.IsEquivalentTo("Data/Objects"))
+            {
+                e.Edit(asset =>
+                {
+                    var data = asset.AsDictionary<string, ObjectData>().Data;
+                    data[PhoneItemId] = new ObjectData
+                    {
+                        Name = PhoneItemId,
+                        DisplayName = "PocketPhone",
+                        Description = "A compact handheld device for checking villager friendship, weather forecasts, and farm stats.",
+                        Type = "Basic",
+                        Category = -999,
+                        Price = 0,
+                        Texture = PhoneTextureAsset,
+                        SpriteIndex = 0,
+                        CanBeGivenAsGift = false,
+                        CanBeTrashed = false,
+                        ExcludeFromShippingCollection = true
+                    };
+                });
+            }
         }
 
-        private void OnRenderedHud(object? sender, RenderedHudEventArgs e)
+        private void OnSaveLoaded(object? sender, SaveLoadedEventArgs e)
         {
-            if (!Context.IsWorldReady || Game1.activeClickableMenu != null || Game1.eventUp)
+            if (!Context.IsWorldReady)
                 return;
 
-            SpriteBatch b = e.SpriteBatch;
+            string qualifiedId = $"(O){PhoneItemId}";
 
-            // Phone outer casing
-            Color frameColor = ThemeIndex switch
+            // Automatically give the player a PocketPhone if they don't already own one
+            if (!Game1.player.Items.ContainsId(qualifiedId))
             {
-                1 => new Color(255, 140, 185),
-                2 => new Color(70, 145, 230),
-                _ => new Color(35, 38, 46)
-            };
-            Color screenColor = ThemeIndex switch
-            {
-                1 => new Color(255, 220, 235),
-                2 => new Color(210, 235, 255),
-                _ => new Color(65, 85, 115)
-            };
-
-            b.Draw(Game1.staminaRect, PhoneIconBounds, frameColor);
-            Rectangle inner = new Rectangle(PhoneIconBounds.X + 5, PhoneIconBounds.Y + 8, PhoneIconBounds.Width - 10, PhoneIconBounds.Height - 18);
-            b.Draw(Game1.staminaRect, inner, screenColor);
-
-            // Mini app dots on HUD icon
-            b.Draw(Game1.staminaRect, new Rectangle(inner.X + 8, inner.Y + 10, 10, 10), Color.Coral);
-            b.Draw(Game1.staminaRect, new Rectangle(inner.X + 26, inner.Y + 10, 10, 10), Color.LimeGreen);
-            b.Draw(Game1.staminaRect, new Rectangle(inner.X + 8, inner.Y + 28, 10, 10), Color.Gold);
-            b.Draw(Game1.staminaRect, new Rectangle(inner.X + 26, inner.Y + 28, 10, 10), Color.DeepSkyBlue);
+                Item phoneItem = ItemRegistry.Create(qualifiedId);
+                if (Game1.player.addItemToInventoryBool(phoneItem))
+                {
+                    Game1.addHUDMessage(new HUDMessage("You received a PocketPhone!", HUDMessage.newQuest_type));
+                }
+            }
         }
 
         private void OnButtonPressed(object? sender, ButtonPressedEventArgs e)
@@ -63,15 +74,17 @@ namespace PocketPhone
             if (!Context.IsWorldReady || Game1.activeClickableMenu != null || Game1.eventUp)
                 return;
 
-            if (e.Button == SButton.MouseLeft || e.Button == SButton.ControllerA)
+            // Check if the player is currently holding the PocketPhone in their active toolbar slot
+            Item? heldItem = Game1.player.CurrentItem;
+            if (heldItem == null || heldItem.ItemId != PhoneItemId)
+                return;
+
+            // Trigger on tap/use button (Android tap-to-use, right-click, or action button)
+            if (e.Button.IsActionButton() || e.Button.IsUseToolButton())
             {
-                Point cursor = Utility.Vector2ToPoint(e.Cursor.GetScaledScreenPixels());
-                if (PhoneIconBounds.Contains(cursor))
-                {
-                    Game1.playSound("smallSelect");
-                    Game1.activeClickableMenu = new PhoneMenu();
-                    Helper.Input.Suppress(e.Button);
-                }
+                Game1.playSound("smallSelect");
+                Game1.activeClickableMenu = new PhoneMenu();
+                Helper.Input.Suppress(e.Button);
             }
         }
     }
