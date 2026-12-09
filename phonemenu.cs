@@ -477,12 +477,14 @@ namespace PocketPhone
 
             string tomorrowWeather = Game1.weatherForTomorrow switch
             {
-                Game1.weather_sunny => "Sunny & Clear",
-                Game1.weather_rain => "Rain",
-                Game1.weather_lightning => "Thunderstorm",
-                Game1.weather_snow => "Snow",
-                Game1.weather_wind => "Windy",
-                Game1.weather_green_rain => "Green Rain",
+                "Sun" => "Sunny & Clear",
+                "Rain" => "Rain",
+                "Storm" => "Thunderstorm",
+                "Snow" => "Snow",
+                "Wind" => "Windy",
+                "GreenRain" => "Green Rain",
+                "Festival" => "Sunny (Festival Day)",
+                "Wedding" => "Sunny (Wedding Day)",
                 _ => Game1.weatherForTomorrow
             };
 
