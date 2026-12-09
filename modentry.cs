@@ -1,4 +1,7 @@
+using System;
 using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Xna.Framework.Graphics;
 using StardewModdingAPI;
 using StardewModdingAPI.Events;
@@ -10,6 +13,10 @@ namespace PocketPhone
     {
         public const string PhoneItemId = "Fro0tLo0ps.PocketPhone_Phone";
         public const string PhoneTextureAsset = "Mods/Fro0tLo0ps.PocketPhone/PhoneIcon";
+
+        // State fields used by your existing phonemenu.cs
+        public static HashSet<string> CalledToday { get; } = new HashSet<string>();
+        public static int ThemeIndex { get; set; } = 0;
 
         public override void Entry(IModHelper helper)
         {
@@ -66,12 +73,13 @@ namespace PocketPhone
 
         private void OnSaveLoaded(object? sender, SaveLoadedEventArgs e)
         {
+            CalledToday.Clear();
             EnsurePlayerHasPhone();
         }
 
         private void OnDayStarted(object? sender, DayStartedEventArgs e)
         {
-            // Catches brand-new saves on Spring 1 Day 1 right when you wake up in your farmhouse
+            CalledToday.Clear();
             EnsurePlayerHasPhone();
         }
 
@@ -82,7 +90,6 @@ namespace PocketPhone
 
             string qualifiedId = $"(O){PhoneItemId}";
 
-            // Check main inventory and any chests/storage if needed; give one if missing
             if (!Game1.player.Items.ContainsId(qualifiedId))
             {
                 Item phoneItem = ItemRegistry.Create(qualifiedId);
@@ -98,12 +105,10 @@ namespace PocketPhone
             if (!Context.IsWorldReady || Game1.activeClickableMenu != null || Game1.eventUp)
                 return;
 
-            // Check if the player is currently holding the PocketPhone
             Item? heldItem = Game1.player.CurrentItem;
             if (heldItem == null || heldItem.ItemId != PhoneItemId)
                 return;
 
-            // Trigger on tap/use button
             if (e.Button.IsActionButton() || e.Button.IsUseToolButton())
             {
                 Game1.playSound("smallSelect");
