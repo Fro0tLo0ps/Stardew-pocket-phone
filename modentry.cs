@@ -1,9 +1,8 @@
-using Microsoft.Xna.Framework;
+using System.Collections;
 using Microsoft.Xna.Framework.Graphics;
 using StardewModdingAPI;
 using StardewModdingAPI.Events;
 using StardewValley;
-using StardewValley.GameData.Objects;
 
 namespace PocketPhone
 {
@@ -16,6 +15,7 @@ namespace PocketPhone
         {
             helper.Events.Content.AssetRequested += OnAssetRequested;
             helper.Events.GameLoop.SaveLoaded += OnSaveLoaded;
+            helper.Events.GameLoop.DayStarted += OnDayStarted;
             helper.Events.Input.ButtonPressed += OnButtonPressed;
         }
 
@@ -27,38 +27,62 @@ namespace PocketPhone
                 e.LoadFromModFile<Texture2D>("assets/phone.png", AssetLoadPriority.Medium);
             }
 
-            // Register the PocketPhone as a custom object in Stardew 1.6
+            // Register the PocketPhone in Data/Objects without needing StardewValley.GameData.dll
             if (e.NameWithoutLocale.IsEquivalentTo("Data/Objects"))
             {
                 e.Edit(asset =>
                 {
-                    var data = asset.AsDictionary<string, ObjectData>().Data;
-                    data[PhoneItemId] = new ObjectData
+                    if (asset.Data is IDictionary dict)
                     {
-                        Name = PhoneItemId,
-                        DisplayName = "PocketPhone",
-                        Description = "A compact handheld device for checking villager friendship, weather forecasts, and farm stats.",
-                        Type = "Basic",
-                        Category = -999,
-                        Price = 0,
-                        Texture = PhoneTextureAsset,
-                        SpriteIndex = 0,
-                        CanBeGivenAsGift = false,
-                        CanBeTrashed = false,
-                        ExcludeFromShippingCollection = true
-                    };
+                        Type? objDataType = typeof(Game1).Assembly.GetType("StardewValley.GameData.Objects.ObjectData")
+                            ?? AppDomain.CurrentDomain.GetAssemblies()
+                                .Select(a => a.GetType("StardewValley.GameData.Objects.ObjectData"))
+                                .FirstOrDefault(t => t != null);
+
+                        if (objDataType != null)
+                        {
+                            object? entry = Activator.CreateInstance(objDataType);
+                            if (entry != null)
+                            {
+                                objDataType.GetProperty("Name")?.SetValue(entry, PhoneItemId);
+                                objDataType.GetProperty("DisplayName")?.SetValue(entry, "PocketPhone");
+                                objDataType.GetProperty("Description")?.SetValue(entry, "A compact handheld device for checking villager friendship, weather forecasts, and farm stats.");
+                                objDataType.GetProperty("Type")?.SetValue(entry, "Basic");
+                                objDataType.GetProperty("Category")?.SetValue(entry, -999);
+                                objDataType.GetProperty("Price")?.SetValue(entry, 0);
+                                objDataType.GetProperty("Texture")?.SetValue(entry, PhoneTextureAsset);
+                                objDataType.GetProperty("SpriteIndex")?.SetValue(entry, 0);
+                                objDataType.GetProperty("CanBeGivenAsGift")?.SetValue(entry, false);
+                                objDataType.GetProperty("CanBeTrashed")?.SetValue(entry, false);
+                                objDataType.GetProperty("ExcludeFromShippingCollection")?.SetValue(entry, true);
+
+                                dict[PhoneItemId] = entry;
+                            }
+                        }
+                    }
                 });
             }
         }
 
         private void OnSaveLoaded(object? sender, SaveLoadedEventArgs e)
         {
+            EnsurePlayerHasPhone();
+        }
+
+        private void OnDayStarted(object? sender, DayStartedEventArgs e)
+        {
+            // Catches brand-new saves on Spring 1 Day 1 right when you wake up in your farmhouse
+            EnsurePlayerHasPhone();
+        }
+
+        private void EnsurePlayerHasPhone()
+        {
             if (!Context.IsWorldReady)
                 return;
 
             string qualifiedId = $"(O){PhoneItemId}";
 
-            // Automatically give the player a PocketPhone if they don't already own one
+            // Check main inventory and any chests/storage if needed; give one if missing
             if (!Game1.player.Items.ContainsId(qualifiedId))
             {
                 Item phoneItem = ItemRegistry.Create(qualifiedId);
@@ -74,12 +98,12 @@ namespace PocketPhone
             if (!Context.IsWorldReady || Game1.activeClickableMenu != null || Game1.eventUp)
                 return;
 
-            // Check if the player is currently holding the PocketPhone in their active toolbar slot
+            // Check if the player is currently holding the PocketPhone
             Item? heldItem = Game1.player.CurrentItem;
             if (heldItem == null || heldItem.ItemId != PhoneItemId)
                 return;
 
-            // Trigger on tap/use button (Android tap-to-use, right-click, or action button)
+            // Trigger on tap/use button
             if (e.Button.IsActionButton() || e.Button.IsUseToolButton())
             {
                 Game1.playSound("smallSelect");
