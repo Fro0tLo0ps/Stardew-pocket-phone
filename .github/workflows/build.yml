@@ -1,4 +1,4 @@
-name: Build PocketPhone C# Mod
+name: Build PocketPhone Mod
 
 on:
   push:
@@ -8,6 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -17,30 +18,19 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Locate & Build PocketPhone DLL
-        run: |
-          CSPROJ=$(find . -maxdepth 3 -iname "PocketPhone.csproj*" | head -n 1)
-          if [ -z "$CSPROJ" ]; then
-            echo "Error: PocketPhone.csproj not found in repository!"
-            exit 1
-          fi
-          if [[ "$CSPROJ" == *.txt ]]; then
-            CLEAN_CSPROJ="${CSPROJ%.txt}"
-            mv "$CSPROJ" "$CLEAN_CSPROJ"
-            CSPROJ="$CLEAN_CSPROJ"
-          fi
-          dotnet build "$CSPROJ" -c Release -o out
+      - name: Build PocketPhone
+        run: dotnet build PocketPhone.csproj -c Release
 
-      - name: Package Mod ZIP
+      - name: Package Mod Zip
         run: |
-          mkdir -p PocketPhone
-          MANIFEST=$(find . -maxdepth 3 -iname "manifest.json*" | head -n 1)
-          cp "$MANIFEST" PocketPhone/manifest.json
-          cp out/PocketPhone.dll PocketPhone/
-          zip -r PocketPhone-Android-Mod.zip PocketPhone
+          mkdir -p dist/PocketPhone
+          cp bin/Release/net8.0/PocketPhone.dll dist/PocketPhone/
+          cp manifest.json dist/PocketPhone/
+          cp -r assets dist/PocketPhone/
+          cd dist && zip -r ../PocketPhone.zip PocketPhone
 
       - name: Upload Mod Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PocketPhone-Android-Mod
-          path: PocketPhone-Android-Mod.zip
+          name: PocketPhone-Android
+          path: PocketPhone.zip
