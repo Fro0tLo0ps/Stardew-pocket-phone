@@ -3,8 +3,8 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using StardewModdingAPI;
 using StardewModdingAPI.Events;
 using StardewValley;
@@ -15,7 +15,6 @@ namespace PocketPhone
     public class ModEntry : Mod
     {
         public const string PhoneItemId = "Fro0tLo0ps.PocketPhone_Phone";
-        public const string PhoneTextureAsset = "Mods/Fro0tLo0ps.PocketPhone/PhoneIcon";
 
         public static HashSet<string> CalledToday { get; } = new HashSet<string>();
         public static int ThemeIndex { get; set; } = 0;
@@ -31,26 +30,14 @@ namespace PocketPhone
 
         private void OnGameLaunched(object? sender, GameLaunchedEventArgs e)
         {
-            // Force Stardew 1.6 to load our custom Data/Objects entry and texture at startup
-            Helper.GameContent.InvalidateCache(PhoneTextureAsset);
+            string fullPath = Path.Combine(Helper.DirectoryPath, "assets", "phone.png");
+            Monitor.Log($"Checking phone sprite at: {fullPath} (Exists: {File.Exists(fullPath)})", LogLevel.Info);
+
             Helper.GameContent.InvalidateCache("Data/Objects");
         }
 
         private void OnAssetRequested(object? sender, AssetRequestedEventArgs e)
         {
-            if (e.NameWithoutLocale.IsEquivalentTo(PhoneTextureAsset))
-            {
-                string fullPath = Path.Combine(Helper.DirectoryPath, "assets", "phone.png");
-                if (File.Exists(fullPath))
-                {
-                    e.LoadFromModFile<Texture2D>("assets/phone.png", AssetLoadPriority.Exclusive);
-                }
-                else
-                {
-                    Monitor.Log($"Missing sprite file at: {fullPath}", LogLevel.Warn);
-                }
-            }
-
             if (e.NameWithoutLocale.IsEquivalentTo("Data/Objects"))
             {
                 e.Edit(asset =>
@@ -67,19 +54,23 @@ namespace PocketPhone
                             object? entry = Activator.CreateInstance(objDataType);
                             if (entry != null)
                             {
-                                objDataType.GetProperty("Name")?.SetValue(entry, PhoneItemId);
-                                objDataType.GetProperty("DisplayName")?.SetValue(entry, "PocketPhone");
-                                objDataType.GetProperty("Description")?.SetValue(entry, "A compact handheld device for checking villager friendship, weather forecasts, and farm stats.");
-                                objDataType.GetProperty("Type")?.SetValue(entry, "Basic");
-                                objDataType.GetProperty("Category")?.SetValue(entry, -999);
-                                objDataType.GetProperty("Price")?.SetValue(entry, 0);
-                                objDataType.GetProperty("Texture")?.SetValue(entry, PhoneTextureAsset);
-                                objDataType.GetProperty("SpriteIndex")?.SetValue(entry, 0);
-                                objDataType.GetProperty("CanBeGivenAsGift")?.SetValue(entry, false);
-                                objDataType.GetProperty("CanBeTrashed")?.SetValue(entry, false);
-                                objDataType.GetProperty("ExcludeFromShippingCollection")?.SetValue(entry, true);
+                                // SMAPI's native internal asset path for assets/phone.png
+                                string internalTextureName = Helper.ModContent.GetInternalAssetName("assets/phone.png").BaseName;
+
+                                SetMember(objDataType, entry, "Name", PhoneItemId);
+                                SetMember(objDataType, entry, "DisplayName", "PocketPhone");
+                                SetMember(objDataType, entry, "Description", "A compact handheld device for checking villager friendship, weather forecasts, and farm stats.");
+                                SetMember(objDataType, entry, "Type", "Basic");
+                                SetMember(objDataType, entry, "Category", -999);
+                                SetMember(objDataType, entry, "Price", 0);
+                                SetMember(objDataType, entry, "Texture", internalTextureName);
+                                SetMember(objDataType, entry, "SpriteIndex", 0);
+                                SetMember(objDataType, entry, "CanBeGivenAsGift", false);
+                                SetMember(objDataType, entry, "CanBeTrashed", false);
+                                SetMember(objDataType, entry, "ExcludeFromShippingCollection", true);
 
                                 dict[PhoneItemId] = entry;
+                                Monitor.Log($"Registered PocketPhone with Texture='{internalTextureName}'", LogLevel.Info);
                             }
                         }
                     }
@@ -87,10 +78,25 @@ namespace PocketPhone
             }
         }
 
+        private static void SetMember(Type type, object target, string memberName, object value)
+        {
+            PropertyInfo? prop = type.GetProperty(memberName, BindingFlags.Public | BindingFlags.Instance);
+            if (prop != null && prop.CanWrite)
+            {
+                prop.SetValue(target, value);
+                return;
+            }
+
+            FieldInfo? field = type.GetField(memberName, BindingFlags.Public | BindingFlags.Instance);
+            if (field != null)
+            {
+                field.SetValue(target, value);
+            }
+        }
+
         private void OnSaveLoaded(object? sender, SaveLoadedEventArgs e)
         {
             CalledToday.Clear();
-            Helper.GameContent.InvalidateCache(PhoneTextureAsset);
             Helper.GameContent.InvalidateCache("Data/Objects");
             EnsurePlayerHasPhone();
         }
@@ -130,7 +136,6 @@ namespace PocketPhone
             if (!e.Button.IsActionButton() && !e.Button.IsUseToolButton())
                 return;
 
-            // 1. Ignore taps on the toolbar or any on-screen HUD buttons so you can switch items freely
             Vector2 uiPos = e.Cursor.GetScaledScreenPixels();
             int uiX = (int)uiPos.X;
             int uiY = (int)uiPos.Y;
@@ -141,8 +146,6 @@ namespace PocketPhone
                     return;
             }
 
-            // 2. On touch/mouse, only open the phone when tapping on your farmer (within 1.5 tiles)
-            //    so tapping ground tiles to walk around doesn't force the menu open either!
             if (e.Button == SButton.MouseLeft || e.Button == SButton.MouseRight)
             {
                 Vector2 worldTap = e.Cursor.AbsolutePixels;
