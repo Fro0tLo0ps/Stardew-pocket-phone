@@ -4,6 +4,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using StardewValley;
 using StardewValley.Menus;
+using StardewValley.TerrainFeatures;
 
 namespace PocketPhone
 {
@@ -17,7 +18,8 @@ namespace PocketPhone
             ShopHours,
             Transit,
             Forecast,
-            FarmStats
+            FarmStats,
+            Cheats
         }
 
         private PhoneApp CurrentApp = PhoneApp.Home;
@@ -34,7 +36,7 @@ namespace PocketPhone
         private Rectangle ScrollUpBtn;
         private Rectangle ScrollDownBtn;
 
-        private readonly Rectangle[] AppTileBounds = new Rectangle[6];
+        private readonly Rectangle[] AppTileBounds = new Rectangle[8];
 
         private sealed class ContactEntry
         {
@@ -98,14 +100,14 @@ namespace PocketPhone
             HomeButton = new Rectangle(PhoneFrame.X + (PhoneFrame.Width / 2) - 55, PhoneFrame.Bottom - 56, 110, 40);
             ThemeButton = new Rectangle(ScreenArea.Right - 96, ScreenArea.Y + 4, 88, 30);
 
-            // 2 columns x 3 rows grid for 6 home screen apps
-            int gap = 14;
+            // 2 columns x 4 rows grid for 8 home screen apps
+            int gap = 12;
             int tileW = (ScreenArea.Width - (gap * 3)) / 2;
-            int tileH = 152;
+            int tileH = 114;
             int startX = ScreenArea.X + gap;
-            int startY = ScreenArea.Y + 56;
+            int startY = ScreenArea.Y + 52;
 
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < 8; i++)
             {
                 int col = i % 2;
                 int row = i / 2;
@@ -204,7 +206,9 @@ namespace PocketPhone
                             2 => PhoneApp.ShopHours,
                             3 => PhoneApp.Transit,
                             4 => PhoneApp.Forecast,
-                            _ => PhoneApp.FarmStats
+                            5 => PhoneApp.FarmStats,
+                            6 => PhoneApp.Cheats,
+                            _ => PhoneApp.Home
                         };
                         return;
                     }
@@ -249,6 +253,80 @@ namespace PocketPhone
                         Game1.warpFarmer(dest.MapName, dest.X, dest.Y, false);
                         return;
                     }
+                }
+            }
+            else if (CurrentApp == PhoneApp.Cheats)
+            {
+                HandleCheatClicks(x, y);
+            }
+        }
+
+        private void HandleCheatClicks(int x, int y)
+        {
+            for (int i = 0; i < RowActionBounds.Count; i++)
+            {
+                if (!RowActionBounds[i].Contains(x, y))
+                    continue;
+
+                switch (i)
+                {
+                    case 0: // +50,000g
+                        Game1.player.Money += 50000;
+                        Game1.playSound("money");
+                        Game1.addHUDMessage(new HUDMessage("+50,000g added!", HUDMessage.achievement_type));
+                        break;
+                    case 1: // Full Heal & Stamina
+                        Game1.player.Stamina = Game1.player.MaxStamina;
+                        Game1.player.health = Game1.player.maxHealth;
+                        Game1.playSound("healSound");
+                        Game1.addHUDMessage(new HUDMessage("Stamina & Health restored!", HUDMessage.achievement_type));
+                        break;
+                    case 2: // Max All Hearts
+                        foreach (string npcKey in Game1.player.friendshipData.Keys)
+                        {
+                            Game1.player.friendshipData[npcKey].Points = 2500;
+                        }
+                        LoadContacts();
+                        Game1.playSound("reward");
+                        Game1.addHUDMessage(new HUDMessage("All friendships set to 10 hearts!", HUDMessage.achievement_type));
+                        break;
+                    case 3: // Water All Farm Crops
+                        WaterAllFarmCrops();
+                        Game1.playSound("wateringCan");
+                        Game1.addHUDMessage(new HUDMessage("All farm crops watered!", HUDMessage.achievement_type));
+                        break;
+                    case 4: // Toggle Infinite Stamina/Health
+                        ModEntry.InfiniteStaminaCheat = !ModEntry.InfiniteStaminaCheat;
+                        Game1.playSound("smallSelect");
+                        break;
+                    case 5: // Toggle Freeze Time
+                        ModEntry.FreezeTimeCheat = !ModEntry.FreezeTimeCheat;
+                        Game1.playSound("smallSelect");
+                        break;
+                    case 6: // Toggle Max Daily Luck
+                        ModEntry.MaxLuckCheat = !ModEntry.MaxLuckCheat;
+                        Game1.playSound("smallSelect");
+                        break;
+                    case 7: // Toggle Super Speed
+                        ModEntry.SuperSpeedCheat = !ModEntry.SuperSpeedCheat;
+                        Game1.playSound("smallSelect");
+                        break;
+                }
+                return;
+            }
+        }
+
+        private static void WaterAllFarmCrops()
+        {
+            GameLocation farm = Game1.getFarm();
+            if (farm == null)
+                return;
+
+            foreach (var pair in farm.terrainFeatures.Pairs)
+            {
+                if (pair.Value is HoeDirt dirt)
+                {
+                    dirt.state.Value = HoeDirt.watered;
                 }
             }
         }
@@ -479,6 +557,9 @@ namespace PocketPhone
                 case PhoneApp.FarmStats:
                     DrawFarmStatsApp(b);
                     break;
+                case PhoneApp.Cheats:
+                    DrawCheatsApp(b);
+                    break;
             }
 
             base.draw(b);
@@ -493,13 +574,57 @@ namespace PocketPhone
             DrawGridTile(b, AppTileBounds[3], new Color(142, 68, 173), "Transit", "Quick Ride");
             DrawGridTile(b, AppTileBounds[4], accent, "Weather", "Luck & Forecast");
             DrawGridTile(b, AppTileBounds[5], new Color(46, 160, 98), "Farm Info", $"{Game1.player.Money:N0}g");
+            DrawGridTile(b, AppTileBounds[6], new Color(214, 48, 49), "Cheats", "Gold, Time & Stats");
+            DrawGridTile(b, AppTileBounds[7], new Color(99, 110, 114), "Theme", Themes[ModEntry.ThemeIndex % Themes.Length].Name);
         }
 
         private static void DrawGridTile(SpriteBatch b, Rectangle rect, Color bg, string title, string subtitle)
         {
             b.Draw(Game1.staminaRect, rect, bg);
-            Utility.drawTextWithShadow(b, title, Game1.smallFont, new Vector2(rect.X + 14, rect.Y + 34), Color.White);
-            Utility.drawTextWithShadow(b, subtitle, Game1.smallFont, new Vector2(rect.X + 14, rect.Y + 74), Color.White * 0.92f);
+            Utility.drawTextWithShadow(b, title, Game1.smallFont, new Vector2(rect.X + 14, rect.Y + 22), Color.White);
+            Utility.drawTextWithShadow(b, subtitle, Game1.smallFont, new Vector2(rect.X + 14, rect.Y + 58), Color.White * 0.92f);
+        }
+
+        private void DrawCheatsApp(SpriteBatch b)
+        {
+            RowActionBounds.Clear();
+            int x = ScreenArea.X + 14;
+            int y = ScreenArea.Y + 46;
+
+            Utility.drawTextWithShadow(b, "Pocket Cheats (Tap to Trigger/Toggle)", Game1.smallFont, new Vector2(x, y), Color.Black);
+            y += 38;
+
+            (string Label, string Status, bool Active, bool IsToggle)[] cheatItems =
+            {
+                ("Add +50,000g Gold", "+50k", true, false),
+                ("Restore Stamina & Health", "HEAL", true, false),
+                ("Max All Villager Hearts", "10H", true, false),
+                ("Water All Farm Crops", "WATER", true, false),
+                ("Infinite Stamina & Health", ModEntry.InfiniteStaminaCheat ? "ON" : "OFF", ModEntry.InfiniteStaminaCheat, true),
+                ("Freeze Time", ModEntry.FreezeTimeCheat ? "ON" : "OFF", ModEntry.FreezeTimeCheat, true),
+                ("Max Daily Luck (+0.10)", ModEntry.MaxLuckCheat ? "ON" : "OFF", ModEntry.MaxLuckCheat, true),
+                ("Super Speed (+3)", ModEntry.SuperSpeedCheat ? "ON" : "OFF", ModEntry.SuperSpeedCheat, true)
+            };
+
+            foreach (var item in cheatItems)
+            {
+                Rectangle row = new Rectangle(x, y, ScreenArea.Width - 28, 52);
+                b.Draw(Game1.staminaRect, row, Color.White);
+
+                Utility.drawTextWithShadow(b, item.Label, Game1.smallFont, new Vector2(row.X + 10, row.Y + 12), Color.Black);
+
+                Rectangle btn = new Rectangle(row.Right - 86, row.Y + 8, 78, 36);
+                RowActionBounds.Add(btn);
+
+                Color btnColor = !item.IsToggle
+                    ? new Color(52, 152, 219)
+                    : (item.Active ? new Color(46, 160, 98) : Color.SlateGray);
+
+                b.Draw(Game1.staminaRect, btn, btnColor);
+                Utility.drawTextWithShadow(b, item.Status, Game1.smallFont, new Vector2(btn.X + 14, btn.Y + 4), Color.White);
+
+                y += 58;
+            }
         }
 
         private void DrawContactsApp(SpriteBatch b, Color accent)
